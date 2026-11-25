@@ -32,18 +32,35 @@ struct PrBody {
     weight: Option<String>,
     /// Kilograms rounded to tenths, such as `81.7`; `null` for pull-ups.
     estimated_1rm: Option<String>,
+    /// The weights the estimated 1RM stands for at 2 to 5 reps; `null` for pull-ups.
+    rep_weights: Option<Vec<RepWeightBody>>,
+}
+
+#[derive(Serialize)]
+struct RepWeightBody {
+    reps: u32,
+    /// Kilograms rounded to tenths, such as `102.9`.
+    weight: String,
 }
 
 impl From<Pr> for PrBody {
     fn from(pr: Pr) -> Self {
+        let estimate = match pr.value {
+            PrValue::MaxReps(_) => None,
+            PrValue::Estimated1Rm(estimate) => Some(estimate),
+        };
         Self {
             date: pr.date.to_string(),
             reps: pr.set.reps.get(),
             weight: pr.set.weight.map(|w| w.to_string()),
-            estimated_1rm: match pr.value {
-                PrValue::MaxReps(_) => None,
-                PrValue::Estimated1Rm(estimate) => Some(estimate.to_string()),
-            },
+            estimated_1rm: estimate.map(|e| e.to_string()),
+            rep_weights: estimate.map(|e| {
+                let body = |w: bodyweight_domain::EstimatedRepWeight| RepWeightBody {
+                    reps: w.reps(),
+                    weight: w.to_string(),
+                };
+                e.rep_weights().map(body).into()
+            }),
         }
     }
 }

@@ -898,23 +898,45 @@ async fn prs_are_computed_over_90_days_and_all_time() {
     )
     .await;
 
+    // Weights for 2 to 5 reps, as the API lists them.
+    let rep_weights = |weights: [&str; 4]| -> Value {
+        let pairs = (2..).zip(weights);
+        pairs
+            .map(|(reps, weight)| json!({ "reps": reps, "weight": weight }))
+            .collect()
+    };
     assert_eq!(
         prs().await,
         json!([
             {
                 "exercise_id": "pull-ups",
-                "days_90": { "date": recent, "reps": 9, "weight": null, "estimated_1rm": null },
-                "all_time": { "date": old, "reps": 9, "weight": null, "estimated_1rm": null },
+                "days_90": {
+                    "date": recent, "reps": 9, "weight": null,
+                    "estimated_1rm": null, "rep_weights": null,
+                },
+                "all_time": {
+                    "date": old, "reps": 9, "weight": null,
+                    "estimated_1rm": null, "rep_weights": null,
+                },
             },
             {
                 "exercise_id": "bench-press",
-                "days_90": { "date": recent, "reps": 10, "weight": "90", "estimated_1rm": "120" },
-                "all_time": { "date": old, "reps": 5, "weight": "110", "estimated_1rm": "128.3" },
+                "days_90": {
+                    "date": recent, "reps": 10, "weight": "90", "estimated_1rm": "120",
+                    "rep_weights": rep_weights(["112.5", "109.1", "105.9", "102.9"]),
+                },
+                "all_time": {
+                    "date": old, "reps": 5, "weight": "110", "estimated_1rm": "128.3",
+                    "rep_weights": rep_weights(["120.3", "116.7", "113.2", "110"]),
+                },
             },
             {
                 "exercise_id": "squat",
                 "days_90": null,
-                "all_time": { "date": old, "reps": 5, "weight": "70", "estimated_1rm": "81.7" },
+                "all_time": {
+                    "date": old, "reps": 5, "weight": "70", "estimated_1rm": "81.7",
+                    "rep_weights": rep_weights(["76.6", "74.2", "72.1", "70"]),
+                },
             },
             { "exercise_id": "deadlift", "days_90": null, "all_time": null },
         ])

@@ -66,6 +66,10 @@ _Avoid_: Interval, range
 A set's one-rep-max estimate by the Epley formula `w × (1 + r/30)`. It is the PR measure for the Big Three: the maximum over the period's sets that have a weight and at most 12 reps.
 _Avoid_: e1RM, one-rep max (unqualified)
 
+**Estimated Rep Weight** (Расчётный вес на N повторов):
+The weight an estimated 1RM stands for at 2 to 5 reps, by the Epley formula turned around: `1RM / (1 + r/30)`. It is shown under a Big Three PR and is not a PR itself.
+_Avoid_: Rep max, NRM, working weight
+
 **Max Reps** (Рекорд повторов):
 The highest rep count in a single set without weight. It is the PR measure for pull-ups.
 _Avoid_: Max, rep max

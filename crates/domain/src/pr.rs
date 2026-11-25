@@ -35,18 +35,54 @@ impl Estimated1Rm {
         let thirtieths = if reps.get() == 1 { 30 } else { 30 + reps.get() };
         Self(weight.quarters() * thirtieths)
     }
+
+    /// The weights the estimate stands for at 2 to 5 reps, fewest reps first.
+    pub fn rep_weights(self) -> [EstimatedRepWeight; 4] {
+        [2, 3, 4, 5].map(|reps| EstimatedRepWeight {
+            reps,
+            estimated_1rm: self,
+        })
+    }
 }
 
 impl fmt::Display for Estimated1Rm {
     /// Kilograms rounded to tenths, without a zero tenth: `120`, `81.7`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let tenths = (self.0 + 6) / 12;
-        write!(f, "{}", tenths / 10)?;
-        if !tenths.is_multiple_of(10) {
-            write!(f, ".{}", tenths % 10)?;
-        }
-        Ok(())
+        write_tenths(f, (self.0 + 6) / 12)
     }
+}
+
+/// The weight an estimated 1RM stands for at more than one rep, by the Epley formula
+/// turned around: `1RM / (1 + r / 30)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EstimatedRepWeight {
+    reps: u32,
+    estimated_1rm: Estimated1Rm,
+}
+
+impl EstimatedRepWeight {
+    pub fn reps(self) -> u32 {
+        self.reps
+    }
+}
+
+impl fmt::Display for EstimatedRepWeight {
+    /// Kilograms rounded to tenths, without a zero tenth: `90`, `102.9`. Rounded once,
+    /// from the exact 1RM.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // (1RM / 120) × 30 / (30 + reps) kg, so 1RM / (4 × (30 + reps)) kg.
+        let divisor = 4 * (30 + self.reps);
+        write_tenths(f, (self.estimated_1rm.0 * 20 + divisor) / (2 * divisor))
+    }
+}
+
+/// Tenths of a kilogram as kilograms, without a zero tenth.
+fn write_tenths(f: &mut fmt::Formatter<'_>, tenths: u32) -> fmt::Result {
+    write!(f, "{}", tenths / 10)?;
+    if !tenths.is_multiple_of(10) {
+        write!(f, ".{}", tenths % 10)?;
+    }
+    Ok(())
 }
 
 /// What a PR is measured in.
@@ -187,6 +223,24 @@ mod tests {
         assert_eq!(e1rm("100", 1), "100");
         assert_eq!(e1rm("102.5", 1), "102.5");
         assert_eq!(e1rm("101.25", 1), "101.3");
+    }
+
+    fn rep_weights(weight: &str, reps: u32) -> String {
+        let estimate = Estimated1Rm::of(weight.parse().unwrap(), Reps::new(reps).unwrap());
+        let weights = estimate.rep_weights();
+        assert_eq!(weights.map(EstimatedRepWeight::reps), [2, 3, 4, 5]);
+        weights.map(|w| w.to_string()).join(" ")
+    }
+
+    #[test]
+    fn rep_weights_turn_epley_around() {
+        // 1RM 120: 120 / (1 + r / 30).
+        assert_eq!(rep_weights("90", 10), "112.5 109.1 105.9 102.9");
+        // The weight of the set itself comes back for its reps.
+        assert_eq!(rep_weights("70", 5), "76.6 74.2 72.1 70");
+        assert_eq!(rep_weights("100", 1), "93.8 90.9 88.2 85.7");
+        // Rounded from the exact 1RM 126.666…, not from the shown 126.7.
+        assert_eq!(rep_weights("100", 8), "118.8 115.2 111.8 108.6");
     }
 
     #[test]
