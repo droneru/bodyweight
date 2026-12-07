@@ -23,4 +23,7 @@ COPY --from=web /src/web/dist /app/web
 ENV BODYWEIGHT_LISTEN=0.0.0.0:3000 \
     BODYWEIGHT_WEB_DIR=/app/web
 EXPOSE 3000
+# /api/health pings YDB. The image has no shell or curl, so the server binary does the request.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD ["/app/bodyweight-server", "healthcheck"]
 ENTRYPOINT ["/app/bodyweight-server"]

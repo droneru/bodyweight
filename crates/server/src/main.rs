@@ -6,6 +6,7 @@
 mod auth;
 mod dates;
 mod exercises;
+mod health;
 #[cfg(test)]
 mod integration_tests;
 mod prs;
@@ -21,7 +22,6 @@ use anyhow::Context;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use bodyweight_storage::Storage;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -61,7 +61,17 @@ impl IntoResponse for ApiError {
 }
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> anyhow::Result<std::process::ExitCode> {
+    let listen: SocketAddr = std::env::var("BODYWEIGHT_LISTEN")
+        .unwrap_or_else(|_| DEFAULT_LISTEN.into())
+        .parse()
+        .context("invalid BODYWEIGHT_LISTEN")?;
+    match std::env::args().nth(1).as_deref() {
+        None => {}
+        Some("healthcheck") => return Ok(health::healthcheck(listen).await),
+        Some(other) => anyhow::bail!("unknown command {other:?}, the only one is healthcheck"),
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -69,10 +79,6 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
 
-    let listen: SocketAddr = std::env::var("BODYWEIGHT_LISTEN")
-        .unwrap_or_else(|_| DEFAULT_LISTEN.into())
-        .parse()
-        .context("invalid BODYWEIGHT_LISTEN")?;
     let web_dir = PathBuf::from(
         std::env::var("BODYWEIGHT_WEB_DIR").unwrap_or_else(|_| DEFAULT_WEB_DIR.into()),
     );
@@ -106,8 +112,10 @@ async fn main() -> anyhow::Result<()> {
     let storage = Storage::connect_from_env()
         .await
         .context("failed to connect to YDB")?;
+    let storage = Arc::new(storage);
+    tokio::spawn(health::watchdog(Arc::clone(&storage)));
     let state = AppState {
-        storage: Arc::new(storage),
+        storage,
         yandex,
         secure_cookies: public_url.starts_with("https://"),
     };
@@ -123,7 +131,7 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app(web_dir, state, dev_login))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
-    Ok(())
+    Ok(std::process::ExitCode::SUCCESS)
 }
 
 fn non_empty_env(name: &str) -> Option<String> {
@@ -141,7 +149,7 @@ fn app(web_dir: PathBuf, state: AppState, dev_login: bool) -> Router {
 
 fn api(dev_login: bool) -> Router<AppState> {
     Router::new()
-        .route("/health", get(|| async { "ok" }))
+        .merge(health::routes())
         .merge(auth::routes(dev_login))
         .merge(weigh_ins::routes())
         .merge(exercises::routes())

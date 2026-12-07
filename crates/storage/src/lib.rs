@@ -60,6 +60,16 @@ impl Storage {
         Ok(Self { client })
     }
 
+    /// Runs a trivial query: succeeds when YDB is reachable and the credentials work.
+    pub async fn ping(&self) -> Result<()> {
+        self.client
+            .query_client()
+            .query_result_set("SELECT 1;")
+            .idempotent(true)
+            .await?;
+        Ok(())
+    }
+
     /// All weigh-ins of the user, newest first.
     pub async fn list_weigh_ins(&self, user_login: &str) -> Result<Vec<WeighIn>> {
         let result_set = self
